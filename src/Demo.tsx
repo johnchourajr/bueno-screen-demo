@@ -8,7 +8,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { useMemo, useState } from "react";
-import { camera, ease, shots, type Point } from "./camera";
+import { camera, ease, frameCenter, shots, type Point } from "./camera";
 import { END_CAP, EndCap, LowerThird, loadBrandFonts, resolveBrand, type ResolvedBrand } from "./brand";
 import type { DemoEvent, DemoProps } from "./types";
 
@@ -133,12 +133,17 @@ function Take({
   // The camera moves over the whole canvas, matte and all, so a zoom grows the
   // window past the frame rather than cropping inside it. It stops at the
   // canvas edge; without a matte, that's the page's edge.
-  const { amount, focus } = camera(t, groups);
+  // A point near the page's edge can't be centered at full zoom: bound it to
+  // where it can be, so a pan toward it moves both axes together.
+  const deep = { x: width / (2 * zoom), y: height / (2 * zoom) };
+  const bound = (p: Point): Point => ({
+    x: (Math.min(Math.max(ox + p.x * scale, deep.x), width - deep.x) - ox) / scale,
+    y: (Math.min(Math.max(oy + p.y * scale, deep.y), height - deep.y) - oy) / scale,
+  });
+  const { amount, focus } = camera(t, groups, bound);
   const z = 1 + (zoom - 1) * amount;
-  const half = { x: width / (2 * z), y: height / (2 * z) };
   const f = focus ?? { x: viewport.width / 2, y: viewport.height / 2 };
-  const cx = Math.min(Math.max(ox + f.x * scale, half.x), width - half.x);
-  const cy = Math.min(Math.max(oy + f.y * scale, half.y), height - half.y);
+  const { x: cx, y: cy } = frameCenter(amount, { x: ox + f.x * scale, y: oy + f.y * scale }, { width, height });
   const tx = width / 2 - cx * z;
   const ty = height / 2 - cy * z;
 
