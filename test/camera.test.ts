@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   camera,
+  frameCenter,
   HOLD,
   MIN_WIDE,
   PAN,
@@ -114,5 +115,23 @@ test("a diagonal pan toward the frame's edge moves both axes together", () => {
     const px: number = (f.x - 500) / (end.x - 500);
     const py: number = (f.y - 500) / (end.y - 500);
     assert.ok(Math.abs(px - py) < 1e-9, `x at ${px.toFixed(3)}, y at ${py.toFixed(3)}`);
+  }
+});
+
+test("zooming in toward a point near the edge never shows past it, and goes straight", () => {
+  const canvas = { width: 1920, height: 1080 };
+  const zoom = 1.6;
+  // Bounded for full zoom: in the corner of where the camera can center.
+  const focus = { x: canvas.width / (2 * zoom), y: canvas.height - canvas.height / (2 * zoom) };
+  for (let a = 0; a <= 1; a += 0.01) {
+    const z = 1 + (zoom - 1) * a;
+    const c = frameCenter(a, focus, canvas);
+    const half = { x: canvas.width / (2 * z), y: canvas.height / (2 * z) };
+    assert.ok(c.x >= half.x - 1e-9 && c.x <= canvas.width - half.x + 1e-9, `x past the edge at ${a}`);
+    assert.ok(c.y >= half.y - 1e-9 && c.y <= canvas.height - half.y + 1e-9, `y past the edge at ${a}`);
+    // Each axis the same share of the way: a straight line.
+    const px = (c.x - canvas.width / 2) / (focus.x - canvas.width / 2);
+    const py = (c.y - canvas.height / 2) / (focus.y - canvas.height / 2);
+    assert.ok(Math.abs(px - py) < 1e-9, `bent at ${a}`);
   }
 });

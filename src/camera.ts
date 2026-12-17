@@ -104,3 +104,15 @@ export function followPoint(t: number, g: Focus[], bound: Bound = (p) => p): Poi
   }
   return at(g.length - 1);
 }
+
+/**
+ * The point the canvas is centered on at a zoom `amount` of the way in: a
+ * straight line from the canvas's middle to the focus, by that share. With the
+ * focus bounded for full zoom, that never shows past the canvas's edge, since
+ * the room to move grows faster than `amount` as the zoom deepens. Bounding
+ * each axis per frame instead held one back while the other went ahead.
+ */
+export function frameCenter(amount: number, focus: Point, canvas: { width: number; height: number }): Point {
+  const mid = { x: canvas.width / 2, y: canvas.height / 2 };
+  return { x: mid.x + (focus.x - mid.x) * amount, y: mid.y + (focus.y - mid.y) * amount };
+}

@@ -8,7 +8,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { useMemo, useState } from "react";
-import { camera, ease, shots, type Point } from "./camera";
+import { camera, ease, frameCenter, shots, type Point } from "./camera";
 import { END_CAP, EndCap, LowerThird, loadBrandFonts, resolveBrand, type ResolvedBrand } from "./brand";
 import type { DemoEvent, DemoProps } from "./types";
 
@@ -142,10 +142,8 @@ function Take({
   });
   const { amount, focus } = camera(t, groups, bound);
   const z = 1 + (zoom - 1) * amount;
-  const half = { x: width / (2 * z), y: height / (2 * z) };
   const f = focus ?? { x: viewport.width / 2, y: viewport.height / 2 };
-  const cx = Math.min(Math.max(ox + f.x * scale, half.x), width - half.x);
-  const cy = Math.min(Math.max(oy + f.y * scale, half.y), height - half.y);
+  const { x: cx, y: cy } = frameCenter(amount, { x: ox + f.x * scale, y: oy + f.y * scale }, { width, height });
   const tx = width / 2 - cx * z;
   const ty = height / 2 - cy * z;
 
