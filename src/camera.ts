@@ -16,11 +16,23 @@ export const MIN_WIDE = 0.8;
  * in, so two shots never overlap.
  */
 export const SHOT_GAP = HOLD + ZOOM_OUT + MIN_WIDE + ZOOM_IN;
-/** Seconds a pan takes within a shot. It starts as the cursor heads off, so
- *  something that opens out of view comes into frame quickly. */
+/** Seconds a pan takes within a shot: PAN for a short hop, up to PAN_MAX for
+ *  one the width of the page (PAN_FAR pixels or more). A fixed time made a long
+ *  pan lurch. It starts as the cursor heads off, so something that opens out of
+ *  view comes into frame quickly. */
 export const PAN = 0.5;
+export const PAN_MAX = 1;
+export const PAN_FAR = 1200;
+
+/** How long a pan of this many pixels takes. */
+export function panTime(distance: number): number {
+  return PAN + (PAN_MAX - PAN) * Math.min(1, distance / PAN_FAR);
+}
 
 export type Point = { x: number; y: number };
+/** Moves a point to where the camera can center on it: inside the frame's
+ *  edges at full zoom. */
+export type Bound = (p: Point) => Point;
 /** `lead`: when the cursor set off toward this point; the pan starts then. */
 export type Focus = { t: number; x: number; y: number; lead?: number };
 
@@ -44,7 +56,11 @@ export function shots(points: Focus[]): Focus[][] {
  * than cutting from one to the other: the deeper zoom wins, and the focus is
  * weighted by each shot's zoom, so neither can jump.
  */
-export function camera(t: number, groups: Focus[][]): { amount: number; focus: Point | null } {
+export function camera(
+  t: number,
+  groups: Focus[][],
+  bound: Bound = (p) => p,
+): { amount: number; focus: Point | null } {
   let amount = 0;
   let weight = 0;
   let x = 0;
@@ -57,7 +73,7 @@ export function camera(t: number, groups: Focus[][]): { amount: number; focus: P
     const outAmt = interpolate(t, [end - ZOOM_OUT, end], [1, 0], { ...clamp, easing: ease });
     const a = Math.min(inAmt, outAmt);
     if (a <= 0) continue;
-    const p = followPoint(t, g);
+    const p = followPoint(t, g, bound);
     amount = Math.max(amount, a);
     weight += a;
     x += p.x * a;
@@ -66,16 +82,25 @@ export function camera(t: number, groups: Focus[][]): { amount: number; focus: P
   return { amount, focus: weight > 0 ? { x: x / weight, y: y / weight } : null };
 }
 
-/** Where the camera looks within a shot: each click in turn, panning between. */
-export function followPoint(t: number, g: Focus[]): Point {
-  if (t <= g[0].t) return g[0];
+/**
+ * Where the camera looks within a shot: each click in turn, panning between.
+ * Each point is bounded before the pan, not the path after it: bounding the
+ * path stops an axis at the frame's edge partway, so a diagonal pan turned
+ * into one axis moving alone.
+ */
+export function followPoint(t: number, g: Focus[], bound: Bound = (p) => p): Point {
+  const at = (i: number) => bound({ x: g[i].x, y: g[i].y });
+  if (t <= g[0].t) return at(0);
   for (let i = 1; i < g.length; i++) {
     if (t < g[i].t) {
-      const from = Math.max(g[i - 1].t, g[i].lead ?? g[i].t - PAN);
-      const to = Math.min(from + PAN, g[i].t);
+      const a = at(i - 1);
+      const b = at(i);
+      const pan = panTime(Math.hypot(b.x - a.x, b.y - a.y));
+      const from = Math.max(g[i - 1].t, g[i].lead ?? g[i].t - pan);
+      const to = Math.min(from + pan, g[i].t);
       const p = interpolate(t, [from, Math.max(to, from + 0.01)], [0, 1], { ...clamp, easing: ease });
-      return { x: g[i - 1].x + (g[i].x - g[i - 1].x) * p, y: g[i - 1].y + (g[i].y - g[i - 1].y) * p };
+      return { x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p };
     }
   }
-  return g[g.length - 1];
+  return at(g.length - 1);
 }

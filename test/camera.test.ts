@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { camera, HOLD, MIN_WIDE, shots, ZOOM_IN, ZOOM_OUT, type Focus } from "../src/camera.ts";
+import {
+  camera,
+  HOLD,
+  MIN_WIDE,
+  PAN,
+  PAN_MAX,
+  panTime,
+  shots,
+  ZOOM_IN,
+  ZOOM_OUT,
+  type Focus,
+} from "../src/camera.ts";
 
 const FRAME = 1 / 30;
 /** Most the zoom may change in a frame. The steepest frame of the ease, on the
  *  0.88s zoom in, is about 0.12; a cut between shots is several times that. */
 const EPSILON = 0.15;
 /** Most the focus may move in a frame, as a share of the distance it travels.
- *  A pan over PAN (0.5s) moves about 0.21 of it on its steepest frame. */
+ *  The shortest pan (PAN, 0.5s) moves about 0.21 of it on its steepest frame. */
 const PAN_STEP = 0.25;
 
 /** camera() every frame from before the first shot zooms in to after the last zooms out. */
@@ -73,9 +84,35 @@ test("a long pan inside a shot eases from the cursor's lead to the point", () =>
   // Holds on the first point until the cursor sets off.
   for (const f of xs.filter((f) => f.t < 2.6)) assert.equal(f.x, 100);
   // Then pans the whole way without stopping or turning back.
-  const pan = xs.filter((f) => f.t > 2.6 + FRAME && f.t < 3.1 - FRAME);
+  const arrive = 2.6 + panTime(800);
+  const pan = xs.filter((f) => f.t > 2.6 + FRAME && f.t < arrive - FRAME);
   for (let i = 1; i < pan.length; i++) assert.ok(pan[i].x > pan[i - 1].x, `stalled at t=${pan[i].t}`);
   assert.ok(maxStep(xs.map((f) => f.x)) <= 800 * PAN_STEP);
   // And arrives before the click.
-  for (const f of xs.filter((f) => f.t >= 3.1)) assert.equal(f.x, 900);
+  for (const f of xs.filter((f) => f.t >= arrive)) assert.equal(f.x, 900);
+});
+
+test("a longer pan takes longer, within PAN and PAN_MAX", () => {
+  assert.equal(panTime(0), PAN);
+  assert.ok(panTime(300) < panTime(900));
+  assert.equal(panTime(5000), PAN_MAX);
+});
+
+test("a diagonal pan toward the frame's edge moves both axes together", () => {
+  // The second point's y is past where the camera can center at full zoom.
+  const bound = (p: { x: number; y: number }) => ({ x: p.x, y: Math.min(p.y, 540) });
+  const groups = shots([
+    { t: 0, x: 500, y: 500 },
+    { t: 2.5, x: 1070, y: 750, lead: 1.5 },
+  ]);
+  const frames: { x: number; y: number }[] = [];
+  for (let t = 1.5; t <= 2.5; t += FRAME) frames.push(camera(t, groups, bound).focus!);
+  const end = frames.at(-1)!;
+  assert.equal(end.y, 540);
+  // Each frame is the same share of the way on x as on y: a straight line.
+  for (const f of frames) {
+    const px: number = (f.x - 500) / (end.x - 500);
+    const py: number = (f.y - 500) / (end.y - 500);
+    assert.ok(Math.abs(px - py) < 1e-9, `x at ${px.toFixed(3)}, y at ${py.toFixed(3)}`);
+  }
 });
